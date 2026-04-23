@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMW APEX SHOWROOM - V12 🇺🇦</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;700;900&display=swap');
+
+        :root {
+            --bg-glass: rgba(10, 10, 15, 0.75);
+            --accent: #0055ff;
+            --accent-hover: #3377ff;
+            --text: #ffffff;
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Montserrat', sans-serif; color: var(--text); user-select: none; }
+        ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-thumb { background: var(--accent); }
+
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 0; }
+
+        /* UI Panels */
+        .panel { position: absolute; background: var(--bg-glass); backdrop-filter: blur(25px); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,0.8); z-index: 10; border-radius: 12px; display: flex; flex-direction: column; overflow-y: auto; }
+        
+        #panel-left { top: 30px; left: 30px; bottom: 30px; width: 320px; padding: 25px; }
+        #panel-right { top: 30px; right: 30px; width: 320px; padding: 25px; }
+
+        .logo { font-size: 24px; font-weight: 900; margin: 0 0 20px 0; letter-spacing: 2px; text-transform: uppercase; border-bottom: 2px solid var(--accent); padding-bottom: 10px; }
+        .logo span { color: var(--accent); }
+
+        h3 { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 3px; margin: 20px 0 10px 0; }
+
+        /* Custom Scroll/Buttons */
+        .btn { width: 100%; padding: 15px; margin-bottom: 8px; background: rgba(255,255,255,0.03); border: 1px solid transparent; color: #ccc; font-family: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; transition: 0.3s; border-radius: 8px; text-transform: uppercase; letter-spacing: 1px; }
+        .btn:hover { background: rgba(255,255,255,0.1); color: #fff; transform: translateX(5px); }
+        .btn.active { background: rgba(0, 85, 255, 0.2); border-color: var(--accent); color: #fff; box-shadow: 0 0 15px rgba(0,85,255,0.3); border-left: 4px solid var(--accent); }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-grid { text-align: center; padding: 12px 5px; }
+
+        /* Color Picker */
+        .color-palette { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        .color-dot { width: 35px; height: 35px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: 0.2s; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+        .color-dot:hover { transform: scale(1.2); }
+        .color-dot.active { border-color: #fff; box-shadow: 0 0 15px rgba(255,255,255,0.5); }
+
+        /* First Person Overlay */
+        #blocker { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 50; cursor: pointer; backdrop-filter: blur(10px); }
+        .instructions { text-align: center; color: #fff; }
+        .instructions h1 { font-size: 40px; font-weight: 900; margin-bottom: 10px; color: var(--accent); text-transform: uppercase; }
+        .instructions p { font-size: 16px; color: #aaa; letter-spacing: 1px; }
+
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; background: #fff; border-radius: 50%; transform: translate(-50%, -50%); display: none; z-index: 40; box-shadow: 0 0 5px #fff; }
+
+        /* Cinematic Mode Button */
+        .cinematic-btn { background: linear-gradient(45deg, #000, var(--accent)); color: #fff; border: 1px solid var(--accent); text-align: center; margin-top: auto; padding: 20px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,85,255,0.4); }
+        .cinematic-btn:hover { background: #fff; color: #000; transform: translateY(-3px); }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="crosshair"></div>
+
+    <div id="panel-left" class="panel">
+        <div class="logo">BMW <span>APEX</span></div>
+        
+        <h3>МОДЕЛЬНИЙ РЯД (ГОЛОГРАМИ)</h3>
+        <div id="car-list"></div>
+
+        <h3>КОЛІР КУЗОВА</h3>
+        <div class="color-palette" id="color-picker">
+            <div class="color-dot active" style="background: #001133;" onclick="APP.setColor(0x001133)"></div>
+            <div class="color-dot" style="background: #ff0033;" onclick="APP.setColor(0xff0033)"></div>
+            <div class="color-dot" style="background: #111111;" onclick="APP.setColor(0x111111)"></div>
+            <div class="color-dot" style="background: #ffffff;" onclick="APP.setColor(0xffffff)"></div>
+            <div class="color-dot" style="background: #ffaa00;" onclick="APP.setColor(0xffaa00)"></div>
+            <div class="color-dot" style="background: #00ff66;" onclick="APP.setColor(0x00ff66)"></div>
+        </div>
+
+        <button class="btn cinematic-btn" id="btn-auto" onclick="APP.toggleAutoPilot()">🎥 КІНЕМАТОГРАФІЧНИЙ ОБЛІТ</button>
+    </div>
+
+    <div id="panel-right" class="panel">
+        <h3>КАМЕРА ТА КЕРУВАННЯ</h3>
+        <div class="grid-2">
+            <button class="btn btn-grid active" id="btn-drone" onclick="APP.setMode('drone')">🛸 ДРОН</button>
+            <button class="btn btn-grid" id="btn-walk" onclick="APP.setMode('walk')">🚶 ЛЮДИНА</button>
+        </div>
+
+        <h3>АТМОСФЕРА</h3>
+        <div class="grid-2">
+            <button class="btn btn-grid active" id="env-day" onclick="APP.setEnv('day')">☀️ ДЕНЬ</button>
+            <button class="btn btn-grid" id="env-night" onclick="APP.setEnv('night')">🌙 НІЧ</button>
+        </div>
+
+        <h3 style="margin-top: auto; border-top: 1px solid #333; padding-top: 20px;">ТЕХНІЧНІ ДАНІ</h3>
+        <div style="font-size: 12px; color: #888; line-height: 1.6;">
+            <strong>Рендер:</strong> WebGL 2.0 PBR<br>
+            <strong>Освітлення:</strong> ACES Filmic Tone Mapping<br>
+            <strong>Тіні:</strong> 4K Soft Shadows<br>
+            <strong>Локація:</strong> Віртуальний Шоурум
+        </div>
+    </div>
+
+    <div id="blocker">
+        <div class="instructions">
+            <h1>РЕЖИМ ЛЮДИНИ</h1>
+            <p>КЛІКНІТЬ БУДЬ-ДЕ, ЩОБ ПОЧАТИ</p>
+            <p style="font-size: 12px; margin-top: 20px;">W, A, S, D — Рух | Миша — Огляд | ESC — Вихід</p>
+        </div>
+    </div>
+
+    <script>
+        const APP = (function() {
+            let scene, camera, renderer, droneControls, walkControls;
+            let currentMode = 'drone';
+            let isAutoPilot = false;
+            let currentCarColor = 0x001133;
+            
+            // Movement Variables
+            let moveF = false, moveB = false, moveL = false, moveR = false;
+            let prevTime = performance.now();
+            const velocity = new THREE.Vector3();
+            const direction = new THREE.Vector3();
+
+            const BMW_MODELS = [
+                { id: 'm3', name: 'M3 Competition', w: 1.9, h: 1.4, l: 4.8, style: 'sport' },
+                { id: 'm4', name: 'M4 Coupe', w: 1.9, h: 1.35, l: 4.8, style: 'sport' },
+                { id: 'm5', name: 'M5 CS', w: 1.95, h: 1.45, l: 5.0, style: 'sedan' },
+                { id: 'x5m', name: 'X5 M', w: 2.0, h: 1.75, l: 4.9, style: 'suv' },
+                { id: 'xm', name: 'XM Hybrid', w: 2.05, h: 1.75, l: 5.1, style: 'suv' },
+                { id: 'i8', name: 'i8 Roadster', w: 1.95, h: 1.25, l: 4.7, style: 'supercar' },
+                { id: '7ser', name: '7 Series', w: 1.95, h: 1.55, l: 5.4, style: 'sedan' }
+            ];
+
+            const carsGroup = new THREE.Group();
+            let sunLight, ambientLight, studioLights = [];
+
+            function init() {
+                // 1. SCENE
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x1a1a24);
+                scene.fog = new THREE.FogExp2(0x1a1a24, 0.015);
+
+                // 2. CAMERA
+                camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+                
+                // 3. RENDERER (AAA Quality)
+                renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.outputEncoding = THREE.sRGBEncoding;
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.2;
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                // 4. LIGHTING
+                ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+                scene.add(ambientLight);
+
+                sunLight = new THREE.DirectionalLight(0xfffaef, 2.5);
+                sunLight.position.set(20, 40, -20);
+                sunLight.castShadow = true;
+                sunLight.shadow.mapSize.width = 4096;
+                sunLight.shadow.mapSize.height = 4096;
+                sunLight.shadow.bias = -0.0001;
+                const d = 30; sunLight.shadow.camera.left=-d; sunLight.shadow.camera.right=d; sunLight.shadow.camera.top=d; sunLight.shadow.camera.bottom=-d;
+                scene.add(sunLight);
+
+                // Додаткове підсвічування авто
+                const fillLight = new THREE.DirectionalLight(0x90b0d0, 1.0);
+                fillLight.position.set(-20, 10, 20);
+                scene.add(fillLight);
+
+                // 5. BUILD ENVIRONMENT
+                buildShowroom();
+                buildPerimeter();
+
+                // 6. BUILD UI & LOAD CAR
+                scene.add(carsGroup);
+                const list = document.getElementById('car-list');
+                BMW_MODELS.forEach((car, index) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'btn' + (index===0?' active':'');
+                    btn.id = 'car-' + car.id;
+                    btn.innerText = `BMW ${car.name}`;
+                    btn.onclick = () => loadCar(car.id);
+                    list.appendChild(btn);
+                });
+                loadCar(BMW_MODELS[0].id);
+
+                // 7. CONTROLS
+                initControls();
+
+                // 8. EVENTS
+                window.addEventListener('resize', onResize);
+                animate();
+            }
+
+            // === ГЕНЕРАЦІЯ ЕЛІТНОГО ШОУРУМУ ===
+            function buildShowroom() {
+                // Підлога шоуруму
+                const floorMat = new THREE.MeshStandardMaterial({ color: 0x111113, roughness: 0.1, metalness: 0.6 });
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), floorMat);
+                floor.rotation.x = -Math.PI / 2;
+                floor.receiveShadow = true;
+                scene.add(floor);
+
+                const grid = new THREE.GridHelper(300, 150, 0x333333, 0x111111);
+                grid.position.y = 0.01;
+                scene.add(grid);
+
+                // ПРЕМІАЛЬНИЙ НАВІС (Скло + Метал)
+                const cGroup = new THREE.Group();
+                const metalMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4, metalness: 0.8 });
+                const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x88bbff, transmission: 0.9, opacity: 1, transparent: true, roughness: 0.1, side: THREE.DoubleSide });
+
+                // Колони навісу (4 шт)
+                const pGeo = new THREE.BoxGeometry(0.4, 4, 0.4);
+                const pPos = [ [-4, 0, -4], [4, 0, -4], [-4, 0, 5], [4, 0, 5] ];
+                pPos.forEach(p => {
+                    const col = new THREE.Mesh(pGeo, metalMat);
+                    col.position.set(p[0], 2, p[1]); col.castShadow = true; col.receiveShadow = true;
+                    cGroup.add(col);
+                });
+
+                // Балки
+                const bGeo1 = new THREE.BoxGeometry(8.4, 0.4, 0.4);
+                const b1 = new THREE.Mesh(bGeo1, metalMat); b1.position.set(0, 4.2, -4); b1.castShadow=true;
+                const b2 = new THREE.Mesh(bGeo1, metalMat); b2.position.set(0, 4.2, 5); b2.castShadow=true;
+                
+                const bGeo2 = new THREE.BoxGeometry(0.4, 0.4, 9.4);
+                const b3 = new THREE.Mesh(bGeo2, metalMat); b3.position.set(-4, 4.2, 0.5); b3.castShadow=true;
+                const b4 = new THREE.Mesh(bGeo2, metalMat); b4.position.set(4, 4.2, 0.5); b4.castShadow=true;
+                cGroup.add(b1, b2, b3, b4);
+
+                // Скляний Дах
+                const roof = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.1, 9.4), glassMat);
+                roof.position.set(0, 4.4, 0.5); roof.castShadow = true;
+                cGroup.add(roof);
+
+                scene.add(cGroup);
+            }
+
+            // === ГЕНЕРАЦІЯ ПЕРИМЕТРУ ТА ЗАБОРУ ===
+            function buildPerimeter() {
+                const perimGroup = new THREE.Group();
+                const pillarMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.9 });
+                const fenceMat = new THREE.MeshStandardMaterial({ color: 0x222222, wireframe: true }); // Імітація сітки забору
+
+                const radius = 30; // Розмір полігону
+                const step = 6;
+
+                for (let x = -radius; x <= radius; x += step) {
+                    // Бетонні стовпи забору
+                    const pilGeo = new THREE.BoxGeometry(0.3, 3, 0.3);
+                    
+                    const p1 = new THREE.Mesh(pilGeo, pillarMat); p1.position.set(x, 1.5, -radius); p1.castShadow=true;
+                    const p2 = new THREE.Mesh(pilGeo, pillarMat); p2.position.set(x, 1.5, radius); p2.castShadow=true;
+                    const p3 = new THREE.Mesh(pilGeo, pillarMat); p3.position.set(-radius, 1.5, x); p3.castShadow=true;
+                    const p4 = new THREE.Mesh(pilGeo, pillarMat); p4.position.set(radius, 1.5, x); p4.castShadow=true;
+                    
+                    perimGroup.add(p1, p2, p3, p4);
+
+                    // Решітка забору
+                    if (x < radius) {
+                        const fGeoX = new THREE.BoxGeometry(step, 2.5, 0.05);
+                        const f1 = new THREE.Mesh(fGeoX, fenceMat); f1.position.set(x+step/2, 1.5, -radius); f1.castShadow=true;
+                        const f2 = new THREE.Mesh(fGeoX, fenceMat); f2.position.set(x+step/2, 1.5, radius); f2.castShadow=true;
+                        
+                        const fGeoZ = new THREE.BoxGeometry(0.05, 2.5, step);
+                        const f3 = new THREE.Mesh(fGeoZ, fenceMat); f3.position.set(-radius, 1.5, x+step/2); f3.castShadow=true;
+                        const f4 = new THREE.Mesh(fGeoZ, fenceMat); f4.position.set(radius, 1.5, x+step/2); f4.castShadow=true;
+                        
+                        perimGroup.add(f1, f2, f3, f4);
+                    }
+                }
+                scene.add(perimGroup);
+            }
+
+            // === СТВОРЕННЯ АВТОМОБІЛЯ (ПРОЦЕДУРНИЙ КУЗОВ) ===
+            function loadCar(id) {
+                while(carsGroup.children.length > 0) carsGroup.remove(carsGroup.children[0]);
+
+                const data = BMW_MODELS.find(c => c.id === id);
+                if(!data) return;
+
+                // Високоякісний PBR матеріал фарби
+                const paintMat = new THREE.MeshPhysicalMaterial({ 
+                    color: currentCarColor, 
+                    metalness: 0.8, 
+                    roughness: 0.1, 
+                    clearcoat: 1.0, 
+                    clearcoatRoughness: 0.1 
+                });
+
+                const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, metalness: 0.9, roughness: 0.1, transmission: 0.5, transparent: true });
+
+                // Нижня частина (База)
+                const base = new THREE.Mesh(new THREE.BoxGeometry(data.w, data.h*0.5, data.l), paintMat);
+                base.position.y = data.h*0.25 + 0.2; // Кліренс
+                base.castShadow = true; base.receiveShadow = true;
+
+                // Верхня частина (Кабіна)
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(data.w * 0.8, data.h*0.4, data.l * 0.5), glassMat);
+                cabin.position.set(0, data.h*0.7 + 0.2, -0.2);
+                cabin.castShadow = true;
+
+                // Колеса (Широкі диски)
+                const wGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 32); wGeo.rotateZ(Math.PI/2);
+                const wMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
+                const rimMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.9, roughness: 0.2 });
+                
+                const wZ = data.l/2 - 0.7; const wX = data.w/2 + 0.05;
+                const wheels = [];
+                [[-wX, wZ], [wX, wZ], [-wX, -wZ], [wX, -wZ]].forEach(pos => {
+                    const w = new THREE.Mesh(wGeo, wMat); w.position.set(pos[0], 0.35, pos[1]); w.castShadow = true;
+                    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.26, 16), rimMat); rim.rotation.z = Math.PI/2;
+                    w.add(rim); wheels.push(w);
+                });
+
+                carsGroup.add(base, cabin, ...wheels);
+
+                document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+                document.getElementById('car-' + id).classList.add('active');
+            }
+
+            // === CONTROLS ===
+            function initControls() {
+                // Drone Mode
+                droneControls = new THREE.OrbitControls(camera, renderer.domElement);
+                droneControls.enableDamping = true; droneControls.dampingFactor = 0.05;
+                droneControls.maxPolarAngle = Math.PI/2 - 0.02; // Не опускатися під землю
+                droneControls.minDistance = 4; droneControls.maxDistance = 25;
+
+                // Walk Mode
+                walkControls = new THREE.PointerLockControls(camera, document.body);
+                const blocker = document.getElementById('blocker');
+
+                blocker.addEventListener('click', () => walkControls.lock());
+                walkControls.addEventListener('lock', () => { blocker.style.display = 'none'; document.getElementById('crosshair').style.display = 'block'; });
+                walkControls.addEventListener('unlock', () => { if(currentMode === 'walk') blocker.style.display = 'flex'; document.getElementById('crosshair').style.display = 'none'; });
+                scene.add(walkControls.getObject());
+
+                const onKey = (e, isDown) => {
+                    switch(e.code) {
+                        case 'KeyW': case 'ArrowUp': moveF = isDown; break;
+                        case 'KeyS': case 'ArrowDown': moveB = isDown; break;
+                        case 'KeyA': case 'ArrowLeft': moveL = isDown; break;
+                        case 'KeyD': case 'ArrowRight': moveR = isDown; break;
+                    }
+                };
+                document.addEventListener('keydown', e => onKey(e, true));
+                document.addEventListener('keyup', e => onKey(e, false));
+
+                setMode('drone');
+            }
+
+            function setMode(mode) {
+                currentMode = mode;
+                document.getElementById('btn-drone').classList.toggle('active', mode==='drone');
+                document.getElementById('btn-walk').classList.toggle('active', mode==='walk');
+
+                if (mode === 'drone') {
+                    walkControls.unlock();
+                    document.getElementById('blocker').style.display = 'none';
+                    document.getElementById('crosshair').style.display = 'none';
+                    droneControls.enabled = true;
+                    new TWEEN.Tween(camera.position).to({ x: -6, y: 3, z: 8 }, 1000).easing(TWEEN.Easing.Cubic.Out).start();
+                    new TWEEN.Tween(droneControls.target).to({ x: 0, y: 1, z: 0 }, 1000).start();
+                } else {
+                    isAutoPilot = false; document.getElementById('btn-auto').classList.remove('active');
+                    droneControls.enabled = false;
+                    document.getElementById('blocker').style.display = 'flex';
+                    camera.position.set(0, 1.7, 10); camera.lookAt(0, 1.7, 0); // Зріст людини
+                }
+            }
+
+            // === PUBLIC API ===
+            return {
+                init, setMode,
+                setColor: (hex) => {
+                    currentCarColor = hex;
+                    document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+                    event.target.classList.add('active');
+                    // Оновлюємо фарбу на всіх авто (базах)
+                    carsGroup.children.forEach(child => {
+                        if(child.material && child.material.clearcoat !== undefined) {
+                            child.material.color.setHex(hex);
+                        }
+                    });
+                },
+                setEnv: (time) => {
+                    document.getElementById('env-day').classList.toggle('active', time==='day');
+                    document.getElementById('env-night').classList.toggle('active', time==='night');
+                    if(time === 'day') {
+                        scene.background.setHex(0x1a1a24); scene.fog.color.setHex(0x1a1a24);
+                        sunLight.intensity = 2.5; ambientLight.intensity = 0.4;
+                    } else {
+                        scene.background.setHex(0x020205); scene.fog.color.setHex(0x020205);
+                        sunLight.intensity = 0.1; ambientLight.intensity = 0.1;
+                    }
+                },
+                toggleAutoPilot: () => {
+                    if(currentMode === 'walk') setMode('drone');
+                    isAutoPilot = !isAutoPilot;
+                    document.getElementById('btn-auto').classList.toggle('active', isAutoPilot);
+                    droneControls.autoRotate = isAutoPilot;
+                    droneControls.autoRotateSpeed = 2.0;
+                }
+            };
+
+            // === RENDER LOOP ===
+            function onResize() { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+
+            function animate() {
+                requestAnimationFrame(animate);
+                TWEEN.update();
+
+                if (currentMode === 'walk' && walkControls.isLocked) {
+                    const time = performance.now(); const delta = (time - prevTime) / 1000;
+                    velocity.x -= velocity.x * 10.0 * delta; velocity.z -= velocity.z * 10.0 * delta;
+                    direction.z = Number(moveF) - Number(moveB); direction.x = Number(moveR) - Number(moveL); direction.normalize();
+
+                    const speed = 60.0;
+                    if (moveF || moveB) velocity.z -= direction.z * speed * delta;
+                    if (moveL || moveR) velocity.x -= direction.x * speed * delta;
+
+                    walkControls.moveRight(-velocity.x * delta);
+                    walkControls.moveForward(-velocity.z * delta);
+                    walkControls.getObject().position.y = 1.7; // Фіксація висоти людини
+                    prevTime = time;
+                } else { prevTime = performance.now(); }
+
+                if (currentMode === 'drone') {
+                    if(isAutoPilot) { camera.position.y = 3 + Math.sin(Date.now()*0.001)*2; } // Плавне підняття камери в автопілоті
+                    droneControls.update();
+                }
+
+                renderer.render(scene, camera);
+            }
+        })();
+    </script>
+</body>
+</html>
